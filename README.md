@@ -81,14 +81,15 @@ a read-time bitemporal fact log (`code/fact_history.py`), a time-stamped turn lo
 
 ## Tools for daily use
 
-Two small programs on top of `code/fact_history.py`. They are not part of the paper and its numbers do not depend on them.
+Small programs on top of `code/fact_history.py`. They are not part of the paper and its numbers do not depend on them.
 
 | Tool | What it does | Page |
 |---|---|---|
 | `tools/fact_extract.py` | a talk with a date becomes dated facts; a quote that is not in the talk is refused, doubtful facts go to a person | [docs/fact-extract.md](docs/fact-extract.md) |
 | `tools/fact_card.py` | a generated "what is true now" note that expires by itself when nobody confirms it | [docs/fact-card.md](docs/fact-card.md) |
+| `tools/fact_history_cli.py` | the fact-history commands with optional English output | example below |
 
-Try both on invented data, no model and no network:
+Try the extraction and card tools on invented data, no model and no network:
 
 ```bash
 python tools/fact_extract.py examples/talk.txt --date 2026-03-10 --root facts --answer examples/answer.json --apply
@@ -97,6 +98,14 @@ python -m unittest discover -s tests
 ```
 
 `code/fact_history.py` prints its messages in Russian. It is the exact file used for the paper, so it stays as it is.
+For English human-readable output, use the separate CLI below. It uses the same storage and temporal logic:
+
+```bash
+python tools/fact_history_cli.py --root facts --lang en history Anna residence
+```
+
+Place `--lang en` before the subcommand. Russian remains the default (`--lang ru`), and
+`--json` output and diagnostics are unchanged; the language option does not translate stored values.
 
 ### What is not verified yet
 
