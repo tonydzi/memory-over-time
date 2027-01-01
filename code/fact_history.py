@@ -52,7 +52,7 @@ HOST = os.environ.get("COMPUTERNAME") or socket.gethostname()
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 def _parse(d: str | None) -> datetime | None:
@@ -68,6 +68,14 @@ def _parse(d: str | None) -> datetime | None:
 def _iso(d: str | None) -> str | None:
     dt = _parse(d)
     return dt.astimezone(timezone.utc).isoformat(timespec="seconds") if dt else None
+
+
+def _fact_order(f: dict) -> tuple:
+    recorded = f.get("recorded_at") or ""
+    # Preserve the ID tie-break for old second-resolution logs. For new writes
+    # on the same clock tick, stable sorting keeps the log's append order.
+    tie = "" if "." in recorded else f["id"]
+    return _parse(f["valid_at"]), recorded, tie
 
 
 def default_root() -> Path | None:
@@ -102,14 +110,20 @@ class Store:
         if not self.root.exists():
             return out
         for p in sorted(self.root.glob("*.jsonl")):
-            for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
-                if not line.strip():
-                    continue
-                self.lines += 1
-                try:
-                    out.append(json.loads(line))
-                except json.JSONDecodeError:
-                    self.bad += 1
+            with p.open(encoding="utf-8", errors="replace") as stream:
+                for line in stream:
+                    if not line.strip():
+                        continue
+                    self.lines += 1
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        self.bad += 1
+                        continue
+                    if isinstance(row, dict):
+                        out.append(row)
+                    else:
+                        self.bad += 1
         return out
 
     def facts(self, known_at: datetime | None = None) -> dict[str, dict]:
@@ -141,7 +155,7 @@ class Store:
             if f["expired_at"] is None and not f.get("multi"):
                 chains.setdefault((f["subject"], f["attribute"]), []).append(f)
         for ch in chains.values():
-            ch.sort(key=lambda f: (_parse(f["valid_at"]), f.get("recorded_at") or "", f["id"]))
+            ch.sort(key=_fact_order)
             for prev, nxt in zip(ch, ch[1:]):
                 own = _parse(prev.get("until"))
                 if own is not None and own <= _parse(nxt["valid_at"]):
@@ -154,7 +168,7 @@ class Store:
     def chain(self, subj: str, attr: str, known_at: datetime | None = None) -> list[dict]:
         fs = [f for f in self.facts(known_at).values()
               if f["subject"] == subj and f["attribute"] == attr]
-        return sorted(fs, key=lambda f: (_parse(f["valid_at"]), f.get("recorded_at") or "", f["id"]))
+        return sorted(fs, key=_fact_order)
 
     def assert_fact(self, subj, attr, value, valid_at, reason, source=None,
                     multi=False, actor="session", until=None) -> tuple[dict, list[dict]]:
